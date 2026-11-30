@@ -220,10 +220,11 @@ function buildReportText(queueData, dateStr, isForced) {
 /**
  * Dispatch accumulated logs as a structured text file to the configured channel.
  * @param {boolean} isForced - If true, logs are NOT cleared after sending (manual !logs command).
+ * @param {import("discord.js").TextChannel|null} [targetChannel] - Channel to post to instead of the configured one.
  * @returns {Promise<boolean>}
  */
-export async function dispatchDailyLogs(isForced = false) {
-    const channel = await resolveAlertChannel(dailyLogs.configChannelId, getGeneralChannelName("events"));
+export async function dispatchDailyLogs(isForced = false, targetChannel = null) {
+    const channel = targetChannel || await resolveAlertChannel(dailyLogs.configChannelId, getGeneralChannelName("events"));
     if (!channel) return false;
 
     let queueData = dailyLogs.queue || [];

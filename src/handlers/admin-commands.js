@@ -2,6 +2,7 @@
 // 👑 ADMIN TEXT COMMANDS
 // !reset [key|all] — open reset menu / reset a panel directly
 // !reserve @user  — start the Fury/Frenzy reservation flow
+// !logs            — send the claim log accumulated so far today
 // (!kick lives in kick-command.js)
 // ==========================================
 
@@ -11,6 +12,7 @@ import {
     StringSelectMenuBuilder
 } from 'discord.js';
 import { getMsg } from '../core/lang.js';
+import { dispatchDailyLogs } from '../core/daily-logs.js';
 import { db } from '../core/state.js';
 import { refreshVisualPanel, resetPanelData } from './panel-utils.js';
 import { reserveFlowCache } from '../interactions/admin-reserve.js';
@@ -99,10 +101,25 @@ async function handleReserve(msg) {
 }
 
 // ==========================================
+// 📄 !LOGS — send the claim log accumulated up to now
+// ==========================================
+
+async function handleLogs(msg) {
+    // Forced dispatch: sends the report without clearing the accumulated queue,
+    // so the scheduled 18:00 report still contains the whole day.
+    const sent = await dispatchDailyLogs(true, msg.channel);
+
+    if (!sent) {
+        return msg.reply('❌ Could not send the claim report in this channel.').catch(() => {});
+    }
+    return msg.reply('✅ Claim report sent above (partial, up to now). The daily log was NOT cleared.').catch(() => {});
+}
+
+// ==========================================
 // 🎯 MAIN DISPATCH
 // ==========================================
 
-/** Registers the !reset / !reserve text command listener. @param {import('discord.js').Client} client */
+/** Registers the !reset / !reserve / !logs text command listener. @param {import('discord.js').Client} client */
 export function initAdminCommands(client) {
     client.on('messageCreate', async (message) => {
         if (message.author.bot || !message.content.startsWith('!')) return;
@@ -110,7 +127,7 @@ export function initAdminCommands(client) {
         const args = message.content.slice(1).trim().split(/ +/);
         const command = args.shift().toLowerCase();
 
-        if (!['reset', 'reserve'].includes(command)) return;
+        if (!['reset', 'reserve', 'logs'].includes(command)) return;
 
         if (!hasManageMessages(message)) {
             return message.reply(getMsg('system.permissionDeniedManageMessages')).catch(() => {});
@@ -137,6 +154,11 @@ export function initAdminCommands(client) {
             }).catch(() => {});
             try { await message.delete(); } catch (e) {}
             return;
+        }
+
+        // ── !logs ──
+        if (command === 'logs') {
+            return handleLogs(message);
         }
 
         // ── !reserve @user ──
