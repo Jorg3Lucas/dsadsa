@@ -224,6 +224,14 @@ export function migrateMS1112() {
         }
     }
 
+    // Stamp the spawn time on the MS11 goblin panel the first time this runs so
+    // the 5-minute claim lock works with data created before the feature existed.
+    if (db["11msgoblin"] && db["11msgoblin"].ms11 && !db["11msgoblin"].ms11._spawnedAt) {
+        db["11msgoblin"].ms11._spawnedAt = Date.now();
+        migrated++;
+        logEvent("Stamped initial spawn time on the MS11 goblin panel.");
+    }
+
     // Clean up old ms11 from combined summon panel
     if (db.summon && db.summon.ms11) { delete db.summon.ms11; migrated++; logEvent("Removed ms11 from combined summon panel."); }
     if (db.summon && db.summon.type === "fixed") {

@@ -25,6 +25,12 @@ import {
 } from "../core/time-utils.js";
 import { STATUS_AVAILABLE, STATUS_CLAIMED, STATUS_OPEN } from "../core/constants.js";
 import { noop } from "../core/config.js";
+import {
+    MS11_PANEL_KEY,
+    isMs11Exempt,
+    getMs11BanRemaining,
+    getMs11SpawnLockRemaining
+} from "../handlers/ms11-claim-guard.js";
 
 
 // Dynamic helper — uses panel key to determine which locations belong to this panel
@@ -108,6 +114,34 @@ async function handleSummonTicket(interaction, uid, uName) {
 
     if (!cacheObj || cacheObj.panelId !== pKey) {
         return await interaction.update({ content: getMsg("rooms.antidemonTimeoutCache"), components: [], flags: 64 }).catch(noop);
+    }
+
+    // 👹 MS11 spawn lock — defense in depth (the attempt was already counted on Claim).
+    if (pKey === MS11_PANEL_KEY && !isMs11Exempt(uid)) {
+        const banMs = getMs11BanRemaining(uid);
+        if (banMs > 0) {
+            delete summonSelectionCache[uid];
+            return await interaction.update({
+                content: getMsg("cooldowns.ms11ClaimBannedActive", {
+                    hours: Math.floor(banMs / 36e5),
+                    minutes: Math.floor((banMs % 36e5) / 6e4)
+                }),
+                components: [],
+                flags: 64
+            }).catch(noop);
+        }
+        const lockMs = getMs11SpawnLockRemaining(targetFloor);
+        if (lockMs > 0) {
+            delete summonSelectionCache[uid];
+            return await interaction.update({
+                content: getMsg("cooldowns.ms11ClaimLocked", {
+                    minutes: Math.floor(lockMs / 6e4),
+                    seconds: Math.floor((lockMs % 6e4) / 1e3)
+                }),
+                components: [],
+                flags: 64
+            }).catch(noop);
+        }
     }
 
     if (hasActiveClaim(uid)) {

@@ -30,7 +30,11 @@
         "activeTimeout": "⏳ Cooldown active. Please wait **{minutes}m {seconds}s** before your next action.",
         "canceledClaimFeedback": "❌ Claim cancelled. A **5-minute** cooldown has been applied.",
         "floorReservedNotice": "❌ This floor is temporarily reserved for **{userName}**{timeRemaining}. Please wait for the grace period to expire.",
-        "timeRemaining": " (Approximately **{minutes} min** remaining)"
+        "timeRemaining": " (Approximately **{minutes} min** remaining)",
+        "ms11SpawnLocked": "⚠️ **MS11 Goblin just spawned.** During the first **5 minutes** only the authorized member can claim it.\n\nThis attempt was registered: **{count}/3**. If you reach **3** attempts, you will be **banned from claiming for 12 hours**.\n\n⏳ The authorized member has exclusive claim for another **{minutes}m {seconds}s**.",
+        "ms11ClaimBanned": "🚫 **MS11 attempt limit reached.** You registered **3** attempts to claim during the first 5 minutes after spawn and are now **banned from claiming the MS11 Goblin for 12 hours** (other panels are unaffected).",
+        "ms11ClaimBannedActive": "🚫 You are **banned from claiming the MS11 Goblin** for another **{hours}h {minutes}m** (other panels are unaffected).",
+        "ms11ClaimLocked": "⚠️ **MS11 Goblin** can only be claimed by the authorized member during the first **5 minutes** after spawn.\n\n⏳ Try again in **{minutes}m {seconds}s**."
     },
     "tickets": [
         {

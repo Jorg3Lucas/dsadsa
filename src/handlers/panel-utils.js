@@ -170,7 +170,8 @@ export function buildPanelDefaults(key) {
             [roomKey]: {
                 name: label, status: STATUS_AVAILABLE, ownerId: null, ownerName: null,
                 time: "", timeWindow: "", nextId: null, nextName: null,
-                formattedTimeNext: "", endLimit: null
+                formattedTimeNext: "", endLimit: null,
+                ...(roomKey === "ms11" ? { _spawnedAt: Date.now() } : {})
             }
         };
     }

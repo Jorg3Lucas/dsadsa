@@ -9,6 +9,7 @@ import { saveLocalStorage, logEvent } from "../core/state.js";
 import { notifyUserDM } from "./panel-utils.js";
 import { getMsg } from "../core/lang.js";
 import { STATUS_AVAILABLE, STATUS_OPEN } from "../core/constants.js";
+import { markMs11Spawn } from "./ms11-claim-guard.js";
 
 export function removeUserFromQueue(floorObj, uid) {
     if (!floorObj.next) return false;
@@ -72,5 +73,7 @@ export function freeAntidemonRoom(floorObj, roomKey) {
     } else {
         target.endLimit = null;
     }
+    // 👹 MS11 goblin: the room becoming free is its spawn moment.
+    if (floorObj.type === "summon" && roomKey === "ms11") markMs11Spawn(floorObj);
     saveLocalStorage();
 }

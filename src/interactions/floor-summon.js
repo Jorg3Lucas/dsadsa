@@ -22,6 +22,13 @@ import {
 } from "../handlers/claim-core.js";
 import { STATUS_CLAIMED, STATUS_OPEN, STATUS_AVAILABLE } from "../core/constants.js";
 import { noop } from "../core/config.js";
+import {
+    MS11_PANEL_KEY,
+    isMs11Exempt,
+    getMs11BanRemaining,
+    getMs11SpawnLockRemaining,
+    registerMs11Attempt
+} from "../handlers/ms11-claim-guard.js";
 
 // ==========================================
 // 🌀 SUMMON CLAIM (via select menu)
@@ -31,6 +38,36 @@ import { noop } from "../core/config.js";
 export async function handleSummonClaim(interaction, uid, uName, targetObj, panelKey) {
     const pStr = checkPunishment(uid);
     if (pStr) {return await interaction.reply({ content: pStr, flags: 64 }).catch(noop);}
+
+    // 👹 MS11 spawn lock: only the authorized member may claim in the first 5 minutes.
+    if (panelKey === MS11_PANEL_KEY && !isMs11Exempt(uid)) {
+        const banMs = getMs11BanRemaining(uid);
+        if (banMs > 0) {
+            return await interaction.reply({
+                content: getMsg("cooldowns.ms11ClaimBannedActive", {
+                    hours: Math.floor(banMs / 36e5),
+                    minutes: Math.floor((banMs % 36e5) / 6e4)
+                }),
+                flags: 64
+            }).catch(noop);
+        }
+        const lockMs = getMs11SpawnLockRemaining(targetObj);
+        if (lockMs > 0) {
+            const { attempts, remaining, banned } = registerMs11Attempt(uid);
+            const minutes = Math.floor(lockMs / 6e4);
+            const seconds = Math.floor((lockMs % 6e4) / 1e3);
+            return await interaction.reply({
+                content: getMsg(banned ? "cooldowns.ms11ClaimBanned" : "cooldowns.ms11SpawnLocked", {
+                    count: attempts,
+                    remaining,
+                    minutes,
+                    seconds
+                }),
+                flags: 64
+            }).catch(noop);
+        }
+    }
+
     if (hasActiveClaim(uid)) {
         const claimMsg = buildActiveClaimMessage(uid);
         return await interaction.reply({ content: claimMsg, flags: 64 }).catch(noop);
