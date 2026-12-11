@@ -115,6 +115,7 @@
         "slotAlreadyClaimed": "🔒 {room} is already claimed by {ownerName}.",
         "eventOpensIn": "⏳ This event opens in {minutes} minutes.",
         "eventClaimedFixed": "🏆 {title} claimed! You have 1 full hour.",
+        "claimBlackoutBlocked": "🚫 **Claim blocked:** this window overlaps the restricted time (**17:00–18:00 BRT**, Wednesday–Friday).",
         "dmImmediateSpawn": "🚨 **INSTANT SPAWN**\n\n**{boss}** has just spawned on **{title}**!",
         "dmImmediateSpawnFixed": "🚨 **INSTANT SPAWN**\n\n**{boss}** has just spawned on **{title}**! Move now!"
     },

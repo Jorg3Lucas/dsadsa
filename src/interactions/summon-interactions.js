@@ -21,7 +21,9 @@ import {
 import {
     getLocalTime,
     getFormattedTime12h,
-    parseStringToDate
+    parseStringToDate,
+    isBlackoutFloorPanel,
+    isBlackoutOverlap
 } from "../core/time-utils.js";
 import { STATUS_AVAILABLE, STATUS_CLAIMED, STATUS_OPEN } from "../core/constants.js";
 import { noop } from "../core/config.js";
@@ -125,6 +127,14 @@ async function handleSummonTicket(interaction, uid, uName) {
         startTime = getLocalTime(),
         endTime = new Date(startTime.getTime() + 6e4 * calcMinutes),
         rangeStr = `${getFormattedTime12h(startTime)} ~ ${getFormattedTime12h(endTime)}`;
+
+    if (isBlackoutFloorPanel(pKey) && isBlackoutOverlap(startTime, endTime)) {
+        delete summonSelectionCache[uid];
+        return await interaction.update({
+            content: getMsg("rooms.claimBlackoutBlocked"),
+            components: [], flags: 64
+        }).catch(noop);
+    }
 
     // Check priority reservation
     if (targetFloor[selectedLoc].nextId && targetFloor[selectedLoc].nextId !== uid) {

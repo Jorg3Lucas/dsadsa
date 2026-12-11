@@ -18,7 +18,9 @@ import {
     getFormattedTime12h,
     getLocalTime,
     calculateNextOpening,
-    isRoomOpen
+    isRoomOpen,
+    isBlackoutFloorPanel,
+    isBlackoutOverlap
 } from "../core/time-utils.js";
 import { noop } from "../core/config.js";
 import { getScheduleToleranceMs, runAt } from "../core/schedule-tolerance.js";
@@ -62,9 +64,10 @@ export async function handleEGSlide(interaction, uid, uName) {
     } else if (evData.type === "fixed") {
         const now = getLocalTime();
         const minuteOffset = evData.scheduleMinutes || 0;
+        const roomOpen = isRoomOpen(evData.schedules, minuteOffset);
         let eventStart, claimedHour;
 
-        if (isRoomOpen(evData.schedules, minuteOffset)) {
+        if (roomOpen) {
             const nowMinutes = now.getHours() * 60 + now.getMinutes();
             let foundHour = null;
             for (const h of evData.schedules) {
@@ -83,15 +86,24 @@ export async function handleEGSlide(interaction, uid, uName) {
         } else {
             eventStart = calculateNextOpening(evData.schedules, minuteOffset);
             claimedHour = eventStart.getHours();
-            // Event is closed until its opening time (small client tolerance allowed)
-            if (now.getTime() + getScheduleToleranceMs(uid) < eventStart.getTime()) {
-                const diffMs = eventStart.getTime() - now.getTime();
-                const diffMins = Math.ceil(diffMs / 6e4);
-                return await interaction.update({
-                    content: getMsg("rooms.eventOpensIn", { minutes: diffMins }),
-                    components: [], flags: 64
-                }).catch(noop);
-            }
+        }
+
+        const eventEnd = new Date(eventStart.getTime() + 60 * 60 * 1000);
+        if (isBlackoutFloorPanel(pKey) && isBlackoutOverlap(eventStart, eventEnd)) {
+            return await interaction.update({
+                content: getMsg("rooms.claimBlackoutBlocked"),
+                components: [], flags: 64
+            }).catch(noop);
+        }
+
+        // Event is closed until its opening time (small client tolerance allowed)
+        if (!roomOpen && now.getTime() + getScheduleToleranceMs(uid) < eventStart.getTime()) {
+            const diffMs = eventStart.getTime() - now.getTime();
+            const diffMins = Math.ceil(diffMs / 6e4);
+            return await interaction.update({
+                content: getMsg("rooms.eventOpensIn", { minutes: diffMins }),
+                components: [], flags: 64
+            }).catch(noop);
         }
 
         const hourKey = String(claimedHour);
@@ -108,7 +120,6 @@ export async function handleEGSlide(interaction, uid, uName) {
             }
         }
 
-        const eventEnd = new Date(eventStart.getTime() + 60 * 60 * 1000);
         const windowStr = `${getFormattedTime12h(eventStart)} ~ ${getFormattedTime12h(eventEnd)}`;
         const claimedAt = Math.max(now.getTime(), eventStart.getTime());
 

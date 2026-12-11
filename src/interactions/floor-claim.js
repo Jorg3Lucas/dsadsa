@@ -16,7 +16,7 @@ import {
     freeFloorAndActivateNextGracePeriod,
     buildActiveClaimMessage
 } from "../handlers/claim-core.js";
-import { getFormattedTime12h, getLocalTime, parseStringToDate, isRoomOpen, calculateNextOpening } from "../core/time-utils.js";
+import { getFormattedTime12h, getLocalTime, parseStringToDate, isRoomOpen, calculateNextOpening, isBlackoutFloorPanel, isBlackoutOverlap } from "../core/time-utils.js";
 import { noop } from "../core/config.js";
 import { getScheduleToleranceMs, runAt } from "../core/schedule-tolerance.js";
 
@@ -73,9 +73,10 @@ export async function handleFixedClaim(interaction, uid, uName, targetObj, panel
 
     const now = getLocalTime();
     const minuteOffset = targetObj.scheduleMinutes || 0;
+    const roomOpen = isRoomOpen(targetObj.schedules, minuteOffset);
     let eventStart;
 
-    if (isRoomOpen(targetObj.schedules, minuteOffset)) {
+    if (roomOpen) {
         const nowMinutes = now.getHours() * 60 + now.getMinutes();
         let foundHour = null;
         for (const h of targetObj.schedules) {
@@ -91,15 +92,21 @@ export async function handleFixedClaim(interaction, uid, uName, targetObj, panel
         }
     } else {
         eventStart = calculateNextOpening(targetObj.schedules, minuteOffset);
-        // Event is closed until its opening time (small client tolerance allowed)
-        if (now.getTime() + getScheduleToleranceMs(uid) < eventStart.getTime()) {
-            const diffMs = eventStart.getTime() - now.getTime();
-            const diffMins = Math.ceil(diffMs / 6e4);
-            return await interaction.reply({
-                content: getMsg("rooms.eventOpensIn", { minutes: diffMins }),
-                flags: 64
-            }).catch(noop);
-        }
+    }
+
+    const eventEnd = new Date(eventStart.getTime() + 60 * 60 * 1000);
+    if (isBlackoutFloorPanel(panelKey) && isBlackoutOverlap(eventStart, eventEnd)) {
+        return await interaction.reply({ content: getMsg("rooms.claimBlackoutBlocked"), flags: 64 }).catch(noop);
+    }
+
+    // Event is closed until its opening time (small client tolerance allowed)
+    if (!roomOpen && now.getTime() + getScheduleToleranceMs(uid) < eventStart.getTime()) {
+        const diffMs = eventStart.getTime() - now.getTime();
+        const diffMins = Math.ceil(diffMs / 6e4);
+        return await interaction.reply({
+            content: getMsg("rooms.eventOpensIn", { minutes: diffMins }),
+            flags: 64
+        }).catch(noop);
     }
 
     if (targetObj.ownerId) {
@@ -109,7 +116,6 @@ export async function handleFixedClaim(interaction, uid, uName, targetObj, panel
         }).catch(noop);
     }
 
-    const eventEnd = new Date(eventStart.getTime() + 60 * 60 * 1000);
     const windowStr = `${getFormattedTime12h(eventStart)} ~ ${getFormattedTime12h(eventEnd)}`;
     const claimedAt = Math.max(now.getTime(), eventStart.getTime());
 
@@ -179,6 +185,11 @@ export async function handleGeneralClaim(interaction, uid, uName, targetObj, pan
 
     const start = getLocalTime();
     const end = new Date(start.getTime() + 18e5);
+
+    if (isBlackoutFloorPanel(panelKey) && isBlackoutOverlap(start, end)) {
+        return await interaction.reply({ content: getMsg("rooms.claimBlackoutBlocked"), flags: 64 }).catch(noop);
+    }
+
     const windowStr = `${getFormattedTime12h(start)} ~ ${getFormattedTime12h(end)}`;
 
     targetObj.ownerId = uid;

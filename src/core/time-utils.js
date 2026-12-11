@@ -114,6 +114,49 @@ export function getBossSchedules(current, prop) {
     return null;
 }
 
+// ==========================================
+// 🚫 BRAZIL CLAIM BLACKOUT (SP12 / MS11 / MS12)
+// ==========================================
+
+// Panels belonging to the SP12, MS11 and MS12 floors.
+export const BLACKOUT_PANEL_KEYS = [
+    "12peak", "12randomevent", "12goblin",
+    "11squareleaders", "11squareevents", "11squareantidemon", "11msgoblin",
+    "12squareleaders", "12squareevents", "12squareantidemon", "12msgoblin"
+];
+
+/** Whether a panel is one of the blacked-out floors (SP12 / MS11 / MS12). @param {string} panelKey @returns {boolean} */
+export function isBlackoutFloorPanel(panelKey) {
+    return BLACKOUT_PANEL_KEYS.includes(panelKey);
+}
+
+/**
+ * Blackout window: Wednesday–Friday, 17:00–18:00 Brazil time (UTC-3).
+ * The game clock is UTC+2 with no DST, so the same instant is 22:00–23:00 on
+ * the same weekday in game time. A claim is blocked whenever its window
+ * overlaps the blackout at any point — whether it starts before it or inside.
+ * @param {Date} start claim window start (game clock)
+ * @param {Date} end claim window end (game clock)
+ * @returns {boolean}
+ */
+export function isBlackoutOverlap(start, end) {
+    if (!(start instanceof Date) || isNaN(start.getTime())) return false;
+    const startMs = start.getTime();
+    const endMs = end instanceof Date && !isNaN(end.getTime()) && end.getTime() > startMs
+        ? end.getTime()
+        : startMs + 1;
+    const cursor = new Date(startMs);
+    cursor.setHours(0, 0, 0, 0);
+    for (; cursor.getTime() < endMs; cursor.setDate(cursor.getDate() + 1)) {
+        const day = cursor.getDay();
+        if (day !== 3 && day !== 4 && day !== 5) continue; // Wed, Thu, Fri
+        const blockStart = new Date(cursor); blockStart.setHours(22, 0, 0, 0);
+        const blockEnd = new Date(cursor); blockEnd.setHours(23, 0, 0, 0);
+        if (startMs < blockEnd.getTime() && endMs > blockStart.getTime()) return true;
+    }
+    return false;
+}
+
 export function parseStringToDate(str) {
     if (!str) return null;
     const base = getLocalTime();

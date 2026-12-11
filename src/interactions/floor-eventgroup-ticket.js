@@ -15,7 +15,7 @@ import {
     getEventGroupKeys,
     buildActiveClaimMessage
 } from "../handlers/claim-core.js";
-import { getFormattedTime12h, getLocalTime } from "../core/time-utils.js";
+import { getFormattedTime12h, getLocalTime, isBlackoutFloorPanel, isBlackoutOverlap } from "../core/time-utils.js";
 import { STATUS_CLAIMED } from "../core/constants.js";
 import { noop } from "../core/config.js";
 import { egSummonCache } from "./floor-eventgroup-cache.js";
@@ -54,6 +54,14 @@ export async function handleEGTicket(interaction, uid, uName) {
         egSummonCache.delete(uid);
         return await interaction.update({
             content: getMsg("rooms.slotAlreadyClaimed", { room: evData?.name || "", ownerName: evData?.ownerName || getMsg("render.unknownUser") }),
+            components: [], flags: 64
+        }).catch(noop);
+    }
+
+    if (isBlackoutFloorPanel(pKey) && isBlackoutOverlap(startTime, endTime)) {
+        egSummonCache.delete(uid);
+        return await interaction.update({
+            content: getMsg("rooms.claimBlackoutBlocked"),
             components: [], flags: 64
         }).catch(noop);
     }

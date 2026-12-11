@@ -21,7 +21,9 @@ import {
 import {
     getLocalTime,
     getFormattedTime12h,
-    parseStringToDate
+    parseStringToDate,
+    isBlackoutFloorPanel,
+    isBlackoutOverlap
 } from "../core/time-utils.js";
 import { STATUS_AVAILABLE, STATUS_OPEN } from "../core/constants.js";
 import { noop } from "../core/config.js";
@@ -85,6 +87,15 @@ export async function handleAntiTicket(interaction, uid, uName) {
     const startTime = getLocalTime();
     const endTime = new Date(startTime.getTime() + 6e4 * calcMinutes);
     const rangeStr = `${getFormattedTime12h(startTime)} ~ ${getFormattedTime12h(endTime)}`;
+
+    if (isBlackoutFloorPanel(pKey) && isBlackoutOverlap(startTime, endTime)) {
+        delete antiDemonSelectionCache[uid];
+        return await interaction.update({
+            content: getMsg("rooms.claimBlackoutBlocked"),
+            components: [], flags: 64
+        }).catch(noop);
+    }
+
     let roomsToClaim;
 
     const roomKeys = getAntidemonRoomKeys(pKey);
