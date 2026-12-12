@@ -116,6 +116,7 @@
         "eventOpensIn": "⏳ This event opens in {minutes} minutes.",
         "eventClaimedFixed": "🏆 {title} claimed! You have 1 full hour.",
         "claimBlackoutBlocked": "🚫 **Claim blocked:** this window overlaps the restricted time (**17:00–18:00 BRT**, Wednesday–Friday).",
+        "claimBlockedByAdmin": "🚫 You are not allowed to claim the **{floor}** floor.",
         "dmImmediateSpawn": "🚨 **INSTANT SPAWN**\n\n**{boss}** has just spawned on **{title}**!",
         "dmImmediateSpawnFixed": "🚨 **INSTANT SPAWN**\n\n**{boss}** has just spawned on **{title}**! Move now!"
     },

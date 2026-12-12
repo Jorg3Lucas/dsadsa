@@ -10,6 +10,7 @@ import { canHandleAntidemonInteraction, handleAntidemonInteraction, canHandleAnt
 import { canHandleSummonInteraction, handleSummonInteraction } from "../interactions/summon-interactions.js";
 import { canHandleFloorInteraction, handleFloorInteraction } from "../interactions/floor-interactions.js";
 import { dmOptOut, saveDmOptOutToDisk } from "../core/state.js";
+import { checkClaimBlock } from "../core/user-blocks.js";
 
 
 // ==========================================
@@ -33,6 +34,12 @@ export async function handleClaimInteractions(interaction) {
     // 1b. Ticket interactions (open, category, add/remove member, close)
     if (canHandleTicketInteraction(interaction)) {
         return await handleTicketInteraction(interaction);
+    }
+
+    // 1c. Per-user claim blocks (blocked-claims.json)
+    const blockMsg = checkClaimBlock(interaction, uid);
+    if (blockMsg) {
+        return await interaction.reply({ content: blockMsg, flags: 64 }).catch(() => {});
     }
 
     // 2. Antidemon interactions (slide, ticket, queue)
