@@ -398,74 +398,10 @@ export async function runDailySynchronization(client, db, saveLocalStorage, logE
 
         await flush();
 
-        // 2.85. PRE-REGISTRATION AUTO-CONVERSION — convert pre-registered users who are now in allied clans
-        if (db.preRegistrations && Object.keys(db.preRegistrations).length > 0 && rankingCache) {
-            let converted = 0;
-            let expired = 0;
-
-            for (const [memberId, preReg] of Object.entries(db.preRegistrations)) {
-                // Check expiry
-                if (preReg.expiresAt && new Date(preReg.expiresAt).getTime() < Date.now()) {
-                    delete db.preRegistrations[memberId];
-                    expired++;
-                    logEvent(`🧹 [PreReg Sync] Removed expired pre-registration for "${preReg.nickname}" (${memberId})`);
-                    continue;
-                }
-
-                // Check if user is in the production server
-                const prodMember = members.get(memberId);
-                if (!prodMember) continue;
-
-                // Check ranking + allied clan via centralized service
-                const lookup = lookupNickname(preReg.nickname, db, rankingCache);
-                if (!lookup.found || !lookup.inAlliedClan) continue;
-
-                // Auto-convert!
-                if (preReg.ownerNick && preReg.ownerId && db.users[preReg.ownerId]) {
-                    // Pilot
-                    if (!db.users[preReg.ownerId].pilotIds) db.users[preReg.ownerId].pilotIds = [];
-                    if (!db.users[preReg.ownerId].pilotIds.includes(memberId)) {
-                        db.users[preReg.ownerId].pilotIds.push(memberId);
-                    }
-                    db.users[memberId] = {
-                        nickname: preReg.nickname,
-                        registeredAt: new Date().toISOString(),
-                        pilotIds: []
-                    };
-                    queueNicknameWrite(prodMember, buildPrefixedNickname(preReg.ownerNick, db, 'Pilot'));
-                    logEvent(`✅ [PreReg Sync] Auto-converted pilot "${preReg.nickname}" (${memberId}) → pilot of "${preReg.ownerNick}"`);
-                } else {
-                    // Owner
-                    db.users[memberId] = {
-                        nickname: preReg.nickname,
-                        registeredAt: new Date().toISOString(),
-                        pilotIds: preReg.pilotIds || []
-                    };
-                    queueNicknameWrite(prodMember, buildPrefixedNickname(preReg.nickname, db));
-                    logEvent(`✅ [PreReg Sync] Auto-converted owner "${preReg.nickname}" (${memberId}) — allied clan: ${lookup.clanName}`);
-                }
-
-                if (!prodMember.roles.cache.has(MEMBER_ROLE_ID)) {
-                    queueRoleRestore(prodMember, prodMember.user?.username || memberId);
-                }
-
-                delete db.preRegistrations[memberId];
-                converted++;
-            }
-
-            if (converted > 0 || expired > 0) {
-                saveLocalStorage();
-                logEvent(`🧹 [PreReg Sync] ${converted} auto-converted, ${expired} expired pre-registrations cleaned up`);
-            }
-        }
-
-        await flush();
-
         // 3. NICKNAME SYNCHRONIZATION + MEMBER ROLE (allied clan aware)
         const syncCache = rankingCache;
 
-        // Reverse map pilotId → ownerId built after the pre-registration auto-conversion
-        // above, so newly linked pilots are included too.
+        // Reverse map pilotId → ownerId
         const ownerIdByPilot = new Map();
         for (const [id, data] of Object.entries(db.users)) {
             if (data.pilotIds) {

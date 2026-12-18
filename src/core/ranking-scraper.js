@@ -343,35 +343,6 @@ export async function fetchMir4RankingData(forceRefresh = false) {
     return result;
 }
 
-/**
- * Fetch ranking data for a SINGLE region only.
- * Useful for targeted updates without scraping everything.
- */
-export async function fetchRegionRankingData(regionKey, forceRefresh = false) {
-    if (!forceRefresh) {
-        const localCache = getLocalRankingCache();
-        if (localCache && Object.keys(localCache).length > 0) {
-            // Check if this region's data is already cached
-            const worldIds = WORLDS_BY_REGION[regionKey] || [];
-            const hasData = worldIds.some(id => localCache[id] && Object.keys(localCache[id]).length > 0);
-            if (hasData) return localCache;
-        }
-    }
-
-    console.log(`\n🚀 Starting single-region scrape: ${REGION_NAMES[regionKey] || regionKey}`);
-    logMemory(`[${regionKey}] Start`);
-
-    const regionResult = await fetchRegionRanking(regionKey);
-
-    // Merge with existing cache
-    const existingCache = getLocalRankingCache() || {};
-    const merged = { ...existingCache, ...regionResult };
-    saveRankingCache(merged);
-
-    logMemory(`[${regionKey}] Complete`);
-    return merged;
-}
-
 export async function safelyFetchGuildMembers(guild, logEvent) {
     try {
         return await guild.members.fetch({ time: 30000 });

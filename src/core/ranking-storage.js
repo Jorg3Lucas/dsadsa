@@ -122,13 +122,6 @@ export function getStorageStats() {
 }
 
 /**
- * Check if the database was successfully loaded from disk.
- */
-export function isDatabaseLoaded() {
-    return databaseLoaded;
-}
-
-/**
  * Check if we have real user data in memory.
  */
 export function hasUsers(db) {

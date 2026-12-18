@@ -178,7 +178,7 @@ async function fetchForumRanking(nickname) {
 }
 
 /** Forum search returning only the exact-name hits (see fetchForumRanking). */
-export async function searchRankingForum(nickname) {
+async function searchRankingForum(nickname) {
     const { results } = await fetchForumRanking(nickname);
     return results;
 }

@@ -519,13 +519,6 @@ export async function trackWarLeaveMember(client, db, userId, userData, logEvent
 // 🖱️ APPROVER DECISION (buttons)
 // ==========================================
 
-/** True when the interaction is a war-leave keep/remove button. */
-export function isWarLeaveInteraction(interaction) {
-    if (!interaction?.isButton?.()) return false;
-    return interaction.customId.startsWith(WARLEAVE_KEEP_PREFIX) ||
-        interaction.customId.startsWith(WARLEAVE_REMOVE_PREFIX);
-}
-
 function canDecideWarLeave(member) {
     if (!member) return false;
     if (member.permissions?.has(PermissionFlagsBits.Administrator)) return true;

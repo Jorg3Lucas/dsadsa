@@ -12,7 +12,6 @@ const execAsync = promisify(exec);
 import { registerMir4SlashCommands } from './core/ranking-deploy.js';
 import { destroyRankingScraperAgents } from './core/ranking-scraper.js';
 import { initMir4BotEvents } from './core/ranking-events.js';
-import { handleMir4Interactions } from './core/ranking-handlers.js';
 import { runDailySynchronization } from './core/ranking-sync-engine.js';
 import { handleWarLeaveDecision } from './core/war-leave.js';
 import { shouldRunStartupSync } from './core/sync-schedule.js';
@@ -387,7 +386,6 @@ const BUTTON_PREFIX = [
     ['confirm-addclan-', handleAddClanSuggestion],
     ['confirm-', handleConfirmAction],
     ['notify_', handleNotifyButton],
-    ['manage_', handleMir4Interactions],  // fallback for manage_
 ];
 
 const SELECT_PREFIX = [
@@ -440,7 +438,7 @@ client.on('interactionCreate', async (interaction) => {
                     await interaction.reply({ content: '❌ Command not recognized.', flags: 64 }).catch(() => {});
                 } catch { /* interaction already gone — nothing to do */ }
             }
-            return result !== false ? result : await handleMir4Interactions(interaction, rankingDb, saveRankingStorageWrapped, logRankingEvent);
+            return result;
         }
 
         // B. STRING SELECT MENUS

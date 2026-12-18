@@ -795,9 +795,6 @@ export async function handleRankingCommand(interaction, db, saveLocalStorage, lo
         const totalAlliedClans = Object.values(alliedClans).reduce((sum, clans) => sum + (clans ? clans.length : 0), 0);
         const alliedWorlds = Object.keys(alliedClans).length;
 
-        // Pre-registrations
-        const preRegs = db.preRegistrations ? Object.keys(db.preRegistrations).length : 0;
-
         // ── Runtime / observability ──
         // Process-local data that previously had no way to be inspected:
         // rate limits, the last sync's real size, memory, uptime and the
@@ -832,9 +829,6 @@ export async function handleRankingCommand(interaction, db, saveLocalStorage, lo
             `   📦 Total: **${totalUsers}**
 ` +
             `   ⏳ Temporary: **${totalTemp}** (${expiringSoon} expiring < 24h)
-` +
-            `   ⏳ Pre-registrations: **${preRegs}**
-
 ` +
             `⏰ **Pending Approvals**
 ` +

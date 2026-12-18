@@ -240,17 +240,6 @@ export function startAutoBackup(intervalMinutes = 30) {
 }
 
 /**
- * Stop scheduled backups.
- */
-export function stopAutoBackup() {
-    if (backupInterval) {
-        clearInterval(backupInterval);
-        backupInterval = null;
-        console.log('⏰ [Backup] Auto-backup stopped');
-    }
-}
-
-/**
  * Get backup statistics.
  *
  * Read-only: no directory creation, no write-path side effects. The stat loop

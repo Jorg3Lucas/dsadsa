@@ -1,12 +1,12 @@
 import cron from 'node-cron';
 import { PermissionFlagsBits } from 'discord.js';
-import { MEMBER_ROLE_ID, adminChannelId, setAdminChannelId, DISCORD_SERVER_ID, WELCOME_PANEL_MESSAGE, pendingRegistrations, PENDING_MAX_AGE_MS, MAX_PILOTS_PER_OWNER, ensureConfig } from './ranking-constants.js';
+import { MEMBER_ROLE_ID, adminChannelId, setAdminChannelId, DISCORD_SERVER_ID, WELCOME_PANEL_MESSAGE, pendingRegistrations, PENDING_MAX_AGE_MS, ensureConfig } from './ranking-constants.js';
 import { unlinkPilotLinks } from './ranking-dedup.js';
 import { lookupNickname } from './ranking-service.js';
 import { getMsg } from '../lang/lang.js';
 import { runDailySynchronization } from './ranking-sync-engine.js';
 import { SYNC_CRON_EXPRESSION, SYNC_TIME_ZONE } from './sync-schedule.js';
-import { buildPrefixedNickname, assignMemberRole, setMemberNickname } from './ranking-utils.js';
+import { setMemberNickname } from './ranking-utils.js';
 import { buildWelcomePanelComponents } from '../handlers/ranking-welcome.js';
 import { buildOwnerApprovalButtons } from '../handlers/ranking-approvals.js';
 
@@ -276,23 +276,6 @@ export function initMir4BotEvents(client, db, saveLocalStorage, logEvent) {
         setAdminChannelId(db.config.adminChannelId);
     }
 
-    // Clean up expired pre-registrations on startup
-    if (db.preRegistrations) {
-        const now = Date.now();
-        const entries = Object.entries(db.preRegistrations);
-        let cleaned = 0;
-        for (const [userId, preReg] of entries) {
-            if (preReg.expiresAt && new Date(preReg.expiresAt).getTime() < now) {
-                delete db.preRegistrations[userId];
-                cleaned++;
-            }
-        }
-        if (cleaned > 0) {
-            saveLocalStorage();
-            logEvent(`🧹 [PreReg] Cleaned up ${cleaned} expired pre-registration(s) on startup`);
-        }
-    }
-
     // Restore the welcome/fixed panel on startup if it was deleted
     restoreWelcomePanel(client, db, saveLocalStorage, logEvent).catch(err => {
         logEvent(`❌ [Panel Restore] Unexpected error: ${err.message}`);
@@ -317,120 +300,6 @@ export function initMir4BotEvents(client, db, saveLocalStorage, logEvent) {
             // Events must never throw: an unhandled rejection here would crash the
             // whole process (Node exits on unhandled rejections by default).
             console.error(`❌ messageCreate handler error: ${error.message}`);
-        }
-    });
-
-    client.on('guildMemberAdd', async (member) => {
-        try {
-            // ── Check for pre-registration first ──
-            if (member.guild.id === DISCORD_SERVER_ID && db.preRegistrations && db.preRegistrations[member.id]) {
-                const preReg = db.preRegistrations[member.id];
-                const expiresAt = new Date(preReg.expiresAt).getTime();
-
-                if (expiresAt > Date.now()) {
-                    // Valid pre-registration — check if pilot (has ownerNick)
-                    if (preReg.ownerNick) {
-                        // Try to find the owner: by ownerId or by nickname lookup
-                        let ownerId = preReg.ownerId;
-                        if (!ownerId || !db.users[ownerId]) {
-                            // Owner not in db.users yet — look up by nickname
-                            const ownerEntry = Object.entries(db.users).find(([id, data]) =>
-                                data.nickname && data.nickname.trim().normalize('NFC').toLowerCase() === preReg.ownerNick.toLowerCase()
-                            );
-                            if (ownerEntry) {
-                                ownerId = ownerEntry[0];
-                            }
-                        }
-
-                        if (ownerId && db.users[ownerId]) {
-                            // ── Pilot pre-registration: link to owner ──
-                            if (!db.users[ownerId].pilotIds) db.users[ownerId].pilotIds = [];
-                            if (!db.users[ownerId].pilotIds.includes(member.id) &&
-                                db.users[ownerId].pilotIds.length >= MAX_PILOTS_PER_OWNER) {
-                                delete db.preRegistrations[member.id];
-                                saveLocalStorage();
-                                logEvent(`⚠️ [PreReg] ${member.user.tag} could not be linked as pilot of "${preReg.ownerNick}" — the owner already has ${MAX_PILOTS_PER_OWNER} pilots`);
-                                return;
-                            }
-                            if (!db.users[ownerId].pilotIds.includes(member.id)) {
-                                db.users[ownerId].pilotIds.push(member.id);
-                            }
-                            db.users[member.id] = {
-                                nickname: preReg.nickname,
-                                registeredAt: new Date().toISOString(),
-                                pilotIds: []
-                            };
-                            delete db.preRegistrations[member.id];
-                            saveLocalStorage();
-
-                            // Nickname + role are independent — run concurrently, and
-                            // both outcomes are reported (a refused role used to vanish
-                            // silently for pre-registered joiners).
-                            const [pilotNick, pilotRole] = await Promise.all([
-                                setMemberNickname(member, buildPrefixedNickname(preReg.ownerNick, db, 'Pilot'), logEvent),
-                                assignMemberRole(member, logEvent, member.guild)
-                            ]);
-                            if (!pilotRole.ok) logEvent(`⚠️ [PreReg] Member role NOT applied to ${member.user.tag} — ${pilotRole.reason}`);
-                            if (!pilotNick.ok) logEvent(`⚠️ [PreReg] Nickname NOT applied to ${member.user.tag} — ${pilotNick.reason}`);
-
-                            logEvent(`📥 [PreReg] ${member.user.tag} joined — auto-registered as pilot of "${preReg.ownerNick}" from pre-registration`);
-                        } else {
-                            // ── Owner not in Discord yet — register pilot with pending owner link ──
-                            db.users[member.id] = {
-                                nickname: preReg.nickname,
-                                registeredAt: new Date().toISOString(),
-                                pilotIds: [],
-                                pendingOwnerNick: preReg.ownerNick
-                            };
-                            // Update pre-registration - mark that user joined but owner still pending
-                            if (db.preRegistrations[member.id]) {
-                                db.preRegistrations[member.id].ownerNick = preReg.ownerNick;
-                                db.preRegistrations[member.id].registeredAt = new Date().toISOString();
-                            }
-                            saveLocalStorage();
-
-                            // Nickname + role are independent — run concurrently, and
-                            // both outcomes are reported.
-                            const [pendingNick, pendingRole] = await Promise.all([
-                                setMemberNickname(member, buildPrefixedNickname(preReg.ownerNick, db, 'Pilot'), logEvent),
-                                assignMemberRole(member, logEvent, member.guild)
-                            ]);
-                            if (!pendingRole.ok) logEvent(`⚠️ [PreReg] Member role NOT applied to ${member.user.tag} — ${pendingRole.reason}`);
-                            if (!pendingNick.ok) logEvent(`⚠️ [PreReg] Nickname NOT applied to ${member.user.tag} — ${pendingNick.reason}`);
-
-                            logEvent(`📥 [PreReg] ${member.user.tag} joined — registered as pilot awaiting owner "${preReg.ownerNick}"`);
-                        }
-                    } else {
-                        // ── Owner pre-registration (no ownerNick) ──
-                        db.users[member.id] = {
-                            nickname: preReg.nickname,
-                            registeredAt: new Date().toISOString(),
-                            pilotIds: preReg.pilotIds || []
-                        };
-                        delete db.preRegistrations[member.id];
-                        saveLocalStorage();
-
-                        // Nickname + role are independent — run concurrently, and
-                        // both outcomes are reported.
-                        const [ownerNick, ownerRole] = await Promise.all([
-                            setMemberNickname(member, buildPrefixedNickname(preReg.nickname, db), logEvent),
-                            assignMemberRole(member, logEvent, member.guild)
-                        ]);
-                        if (!ownerRole.ok) logEvent(`⚠️ [PreReg] Member role NOT applied to ${member.user.tag} — ${ownerRole.reason}`);
-                        if (!ownerNick.ok) logEvent(`⚠️ [PreReg] Nickname NOT applied to ${member.user.tag} — ${ownerNick.reason}`);
-
-                        logEvent(`📥 [PreReg] ${member.user.tag} joined — auto-registered as "${preReg.nickname}" from pre-registration`);
-                    }
-                } else {
-                    // Expired — remove pre-registration
-                    delete db.preRegistrations[member.id];
-                    saveLocalStorage();
-                    logEvent(`📥 [PreReg] ${member.user.tag} joined — pre-registration expired (was "${preReg.nickname}")`);
-                }
-            }
-
-        } catch (error) {
-            console.error(`❌ guildMemberAdd error: ${error.message}`);
         }
     });
 

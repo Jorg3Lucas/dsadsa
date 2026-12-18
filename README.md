@@ -216,7 +216,6 @@ src/
 │   ├── ranking-sync-engine.js# Daily sync logic
 │   ├── sync-schedule.js      # When the daily sync runs (cron + startup catch-up)
 │   ├── ranking-events.js     # Event listeners + text commands + cron
-│   ├── ranking-handlers.js   # Interaction handlers (modals, buttons, selects)
 │   ├── ranking-utils.js      # Role/nickname helpers, channel + client refresh
 │   ├── nickname-utils.js     # Nickname mutation helpers
 │   ├── interaction-utils.js  # Safe defer/edit + expired-interaction handling

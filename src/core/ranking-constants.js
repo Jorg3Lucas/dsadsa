@@ -314,16 +314,6 @@ export const PENDING_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24 hours
 // is found back in an allied clan.
 export const OUT_OF_ALLIED_GRACE_MS = 72 * 60 * 60 * 1000; // 72 hours
 
-// ==========================================
-// 📥 ORIGIN SERVERS FOR SCAN IMPORT
-// ==========================================
-
-export const ORIGIN_SERVER_ID = '1301149441171914785';
-export const SECONDARY_SERVER_ID = '1432320162278670440';
-
-// Pre-registration validity (7 days)
-export const PRE_REGISTER_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
-
 // Super admin — only this user can use high-risk commands
 export const SUPER_ADMIN_USER_ID = '864108100880171009';
 
