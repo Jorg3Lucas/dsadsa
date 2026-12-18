@@ -16,7 +16,7 @@ import { handleMir4Interactions } from './core/ranking-handlers.js';
 import { runDailySynchronization } from './core/ranking-sync-engine.js';
 import { handleWarLeaveDecision } from './core/war-leave.js';
 import { shouldRunStartupSync } from './core/sync-schedule.js';
-import { handleOwnerRegistrationModal, handleUserSelectRegistrationNickname, handleUpdateRegistrationModal } from './handlers/ranking-registration.js';
+import { handleOwnerRegistrationModal, handleUserSelectRegistrationNickname, handleConfirmRegistrationNickname, handleCancelRegistrationNickname, handleUpdateRegistrationModal } from './handlers/ranking-registration.js';
 import { handleWelcomeRegisterOwner, handleWelcomeRegisterPilot, handleWelcomeRemoveRegistration, handleSelfRemoveConfirm, handleWelcomeRemovePilot, handleWelcomeMyRegistration, handleWelcomeUpdateRegistration } from './handlers/ranking-welcome.js';
 import { handleApproveOwner, handleRejectOwner, handleApprovePilot, handleAdminApprovePilot, handleApproveUpdate, handleRejectUpdate } from './handlers/ranking-approvals.js';
 import { handlePilotRegistrationModal, handlePilotRemoveSelect, handleOwnerRemovePilotDm, handleUserSelectPilotOwner } from './handlers/ranking-pilot.js';
@@ -372,6 +372,8 @@ const MODAL_EXACT = new Map([
 
 // ── Prefix match routes (order matters: longest prefix first) ──
 const BUTTON_PREFIX = [
+    ['confirm_reg_nickname_', handleConfirmRegistrationNickname],
+    ['cancel_reg_nickname_', handleCancelRegistrationNickname],
     ['admin_approve_pilot_', handleAdminApprovePilot],
     ['owner_remove_pilot_', handleOwnerRemovePilotDm],
     ['warleave_keep_', handleWarLeaveDecision],

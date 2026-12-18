@@ -16,6 +16,50 @@ import { buildOwnerApprovalButtons } from './ranking-approvals.js';
 // The user first confirms their EXACT character name via fuzzy suggestions (if any),
 // then the request is sent to the admin channel for approval.
 
+// ── Message helpers for the "similar names" confirmation step ──
+function buildSelectionContent(typedNickname, selectedNickname) {
+    return `🔍 **We found similar names in the ranking.**\n\n` +
+        `1️⃣ Pick your **EXACT** character name in the menu below.\n` +
+        `2️⃣ Then click **✅ Confirm & Submit**.\n\n` +
+        `If none matches, keep **📝 As typed** and an admin will review it.\n\n` +
+        `✅ **Selected:** \`${selectedNickname}\``;
+}
+
+function buildSelectionComponents(userId, typedNickname, suggestions, selectedNickname) {
+    const selectOptions = [
+        new StringSelectMenuOptionBuilder()
+            .setLabel(`📝 As typed: ${typedNickname.substring(0, 80)}`)
+            .setValue(typedNickname)
+            .setDescription('Use the nickname exactly as typed')
+            .setDefault(selectedNickname === typedNickname),
+        ...suggestions.slice(0, MAX_NICKNAME_SUGGESTIONS).map(s => new StringSelectMenuOptionBuilder()
+            .setLabel(`🔍 ${s.nickname.substring(0, 80)} (${s.serverName})`)
+            .setValue(s.nickname)
+            .setDescription(s.inAlliedClan ? `✅ Allied clan - ${s.clanName}` : `❌ Not allied - ${s.clanName}`)
+            .setDefault(s.nickname === selectedNickname)
+        )
+    ];
+
+    return [
+        new ActionRowBuilder().addComponents(
+            new StringSelectMenuBuilder()
+                .setCustomId(`user_select_reg_nickname_${userId}`)
+                .setPlaceholder('Select your EXACT character name')
+                .addOptions(selectOptions)
+        ),
+        new ActionRowBuilder().addComponents(
+            new ButtonBuilder()
+                .setCustomId(`confirm_reg_nickname_${userId}`)
+                .setLabel('✅ Confirm & Submit')
+                .setStyle(ButtonStyle.Success),
+            new ButtonBuilder()
+                .setCustomId(`cancel_reg_nickname_${userId}`)
+                .setLabel('❌ Cancel')
+                .setStyle(ButtonStyle.Secondary)
+        )
+    ];
+}
+
 export async function handleOwnerRegistrationModal(interaction, db, saveLocalStorage, logEvent) {
     if (!db.users) db.users = {};
     try {
@@ -49,39 +93,27 @@ export async function handleOwnerRegistrationModal(interaction, db, saveLocalSto
     if (suggestions.length > 0) {
         // Preserve any admin-panel reference from a previous submission so the
         // resubmission can UPDATE that panel instead of posting a duplicate.
+        const storedSuggestions = suggestions.slice(0, MAX_NICKNAME_SUGGESTIONS).map(s => ({
+            nickname: s.nickname,
+            serverName: s.serverName,
+            clanName: s.clanName,
+            inAlliedClan: !!s.inAlliedClan
+        }));
+
         pendingRegistrations[userId] = {
             ...pendingRegistrations[userId],
             nickname,
             timestamp: Date.now(),
             selectedNickname: nickname,
+            suggestions: storedSuggestions,
             awaitingSelection: true
         };
         saveLocalStorage();
 
-        const selectOptions = [
-            new StringSelectMenuOptionBuilder()
-                .setLabel(`📝 As typed: ${nickname.substring(0, 80)}`)
-                .setValue(nickname)
-                .setDescription('Use the nickname exactly as typed')
-                .setDefault(true),
-            ...suggestions.slice(0, MAX_NICKNAME_SUGGESTIONS).map(s => new StringSelectMenuOptionBuilder()
-                .setLabel(`🔍 ${s.nickname.substring(0, 80)} (${s.serverName})`)
-                .setValue(s.nickname)
-                .setDescription(s.inAlliedClan ? `✅ Allied clan - ${s.clanName}` : `❌ Not allied - ${s.clanName}`)
-            )
-        ];
-
-        const row = new ActionRowBuilder().addComponents(
-            new StringSelectMenuBuilder()
-                .setCustomId(`user_select_reg_nickname_${userId}`)
-                .setPlaceholder('Select your EXACT character name')
-                .addOptions(selectOptions)
-        );
-
         logEvent(`🔍 ${interaction.user.tag} submitted registration "${nickname}" — ${suggestions.length} fuzzy suggestion(s) shown for user to confirm`);
         return interaction.editReply({
-            content: `🔍 **We found similar names in the ranking.**\n\nSelect your **EXACT** character name below to improve accuracy. If none matches, choose **📝 As typed** and an admin will review it.`,
-            components: [row]
+            content: buildSelectionContent(nickname, nickname),
+            components: buildSelectionComponents(userId, nickname, storedSuggestions, nickname)
         });
     }
 
@@ -202,12 +234,79 @@ export async function handleUserSelectRegistrationNickname(interaction, db, save
         }).catch(() => {});
     }
 
-    delete pending.awaitingSelection;
+    // Store the choice and wait for the explicit Confirm button; selecting from
+    // the menu alone must not submit (users got stuck when they only looked at it).
     pending.selectedNickname = selectedNick;
+    saveLocalStorage();
+
+    logEvent(`🔍 ${interaction.user.tag} picked "${selectedNick}" for registration (was "${pending.nickname}") — waiting for Confirm`);
+    const suggestions = pending.suggestions || [];
+    if (suggestions.length > 0) {
+        return interaction.editReply({
+            content: buildSelectionContent(pending.nickname, selectedNick),
+            components: buildSelectionComponents(userId, pending.nickname, suggestions, selectedNick)
+        }).catch(() => {});
+    }
+    return interaction.editReply({
+        content: buildSelectionContent(pending.nickname, selectedNick),
+        components: interaction.message?.components || []
+    }).catch(() => {});
+}
+
+// ── Button: user confirms the selected nickname and submits the request ──
+export async function handleConfirmRegistrationNickname(interaction, db, saveLocalStorage, logEvent) {
+    try {
+        await interaction.deferUpdate();
+    } catch (e) {
+        console.warn(`⚠️ [Registration] deferUpdate failed for ${interaction.user.tag}: ${e.message}`);
+        return;
+    }
+
+    const userId = interaction.customId.replace('confirm_reg_nickname_', '');
+
+    if (interaction.user.id !== userId) {
+        return interaction.followUp({ content: '❌ This registration menu belongs to another user.', flags: 64 }).catch(() => {});
+    }
+
+    const pending = pendingRegistrations[userId];
+    if (!pending || !pending.awaitingSelection) {
+        return interaction.editReply({ content: '⌛ This registration has expired or was already submitted.', components: [] }).catch(() => {});
+    }
+
+    const selectedNick = pending.selectedNickname || pending.nickname;
+    delete pending.awaitingSelection;
     saveLocalStorage();
 
     logEvent(`🔍 ${interaction.user.tag} confirmed exact nickname "${selectedNick}" for registration (was "${pending.nickname}")`);
     return submitOwnerRegistration(interaction, db, saveLocalStorage, logEvent, userId, selectedNick);
+}
+
+// ── Button: user cancels the registration selection step ──
+export async function handleCancelRegistrationNickname(interaction, db, saveLocalStorage, logEvent) {
+    try {
+        await interaction.deferUpdate();
+    } catch (e) {
+        console.warn(`⚠️ [Registration] deferUpdate failed for ${interaction.user.tag}: ${e.message}`);
+        return;
+    }
+
+    const userId = interaction.customId.replace('cancel_reg_nickname_', '');
+
+    if (interaction.user.id !== userId) {
+        return interaction.followUp({ content: '❌ This registration menu belongs to another user.', flags: 64 }).catch(() => {});
+    }
+
+    const pending = pendingRegistrations[userId];
+    if (pending && pending.awaitingSelection) {
+        delete pendingRegistrations[userId];
+        saveLocalStorage();
+    }
+
+    logEvent(`❌ ${interaction.user.tag} cancelled registration selection`);
+    return interaction.editReply({
+        content: '❌ **Registration cancelled.**\n\nYou can register again from the panel whenever you want.',
+        components: []
+    }).catch(() => {});
 }
 
 // ── Shared: create the pending registration and notify the admin channel ──
