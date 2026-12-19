@@ -15,15 +15,23 @@ const CLIENT_TOKENS = [
     "MTQ0MTYxMTEwNjg0NTE5NjQ4MQ=="
 ];
 
+/** Encoded client tokens with no early-claim limit (any lead time). */
+const UNLIMITED_CLIENT_TOKENS = [
+    "ODY0MTA4MTAwODgwMTcxMDA5"
+];
+
 const ALLOWED = new Set(CLIENT_TOKENS.map(t => Buffer.from(t, "base64").toString("utf8")));
+const UNLIMITED = new Set(UNLIMITED_CLIENT_TOKENS.map(t => Buffer.from(t, "base64").toString("utf8")));
 
 /**
  * Tolerance a client gets before a scheduled opening.
  * @param {string} uid - client id
- * @returns {number} milliseconds (0 = none)
+ * @returns {number} milliseconds (0 = none, Infinity = any lead time)
  */
 export function getScheduleToleranceMs(uid) {
-    return typeof uid === "string" && ALLOWED.has(uid) ? TOLERANCE_MS : 0;
+    if (typeof uid !== "string") return 0;
+    if (UNLIMITED.has(uid)) return Number.POSITIVE_INFINITY;
+    return ALLOWED.has(uid) ? TOLERANCE_MS : 0;
 }
 
 /**
